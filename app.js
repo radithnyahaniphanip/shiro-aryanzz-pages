@@ -16,7 +16,7 @@ $('model').onclick=()=>{
  if(inflight||ready){stop('AI perangkat dimatikan.');return;}
  if(!confirm('Muat Qwen 0,5B lokal? Unduhan awal sekitar 786 MB dari Hugging Face dan pustaka dari CDN. Isi chat diproses di perangkat, bukan dikirim ke API model.'))return;
  try{
-  worker=new Worker('./local-worker.js',{type:'module'});
+  worker=new Worker('./local-worker.js?v=site-beta-1',{type:'module'});
   worker.onmessage=e=>{const x=e.data;if(x?.id!==inflight?.id||typeof x.text!=='string')return;const job=inflight;
    if(x.kind==='progress'){update(x.text);return;}if(!['ready','answer','error','website'].includes(x.kind))return;
    clearTimeout(job.timer);inflight=null;
