@@ -1,5 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),chat=$('chat'),input=$('prompt');
+const previewURLs=new Set();
 let worker=null,ready=false,inflight=null,seq=0,history=[];
 function row(role,value){chat.querySelector('.welcome')?.remove();const div=document.createElement('article'),p=document.createElement('p');div.className='row '+role;p.textContent=value;div.append(p);chat.append(div);div.scrollIntoView({block:'nearest'});return {div,p}}
 function update(message){$('engine').textContent=message;$('submit').disabled=!!inflight;$('model').textContent=inflight?'Batalkan':ready?'Matikan AI':'Aktifkan AI'}
@@ -27,21 +28,37 @@ $('model').onclick=()=>{
   begin('load');
  }catch{stop('Browser ini tidak berhasil menjalankan AI lokal.')}
 };
-$('reset').onclick=()=>{if(inflight)stop('AI perangkat belum dimuat');history=[];chat.replaceChildren();row('assistant','Chat baru. Model sebelumnya tidak mengingat isi chat lama.');input.value='';input.focus()};
+$('reset').onclick=()=>{if(inflight)stop('AI perangkat belum dimuat');history=[];chat.replaceChildren();for(const url of previewURLs)URL.revokeObjectURL(url);previewURLs.clear();row('assistant','Chat baru. Model sebelumnya tidak mengingat isi chat lama.');input.value='';input.focus()};
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{input.value=b.dataset.prompt;$('send').requestSubmit()};
-function website(s){
- const m=s.match(/^(?:tolong\s+)?(?:buat(?:kan)?|bikin(?:kan)?|rancang)\s+(?:website|situs)(?:\s+(?:tentang|untuk))?\s+(.+)$/i);
- if(!m)return null;
- const topic=m[1].trim().slice(0,90),esc=x=>x.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),title=esc(topic[0].toUpperCase()+topic.slice(1));
- const html='<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{margin:0;background:#f3f2ed;color:#233831;font:16px system-ui}main{max-width:860px;margin:auto;padding:35px 22px}.hero,section{padding:24px;border-radius:22px;margin-bottom:14px}.hero{background:#263d34;color:#fff}section{background:white}a{color:inherit}h1{font-size:clamp(32px,7vw,58px);margin:10px 0}</style><main><div class="hero"><small>ETALASE</small><h1>'+title+'</h1><p>Contoh halaman untuk memperkenalkan '+title+'.</p><a href="#isi">Jelajahi</a></div><section id="isi"><h2>Kenali kami</h2><p>Isi bagian ini dengan informasi yang sudah kamu siapkan.</p></section><section><h2>Kontak dan bantuan</h2><p>Tambahkan kanal kontak resmi saat akan menerbitkan halaman.</p></section></main></html>';
- return {html,title};
+function showStudio(div,web){
+ const card=document.createElement('section');card.className='studio-preview';
+ const meta=document.createElement('div');meta.className='studio-meta';
+ const title=document.createElement('strong');title.textContent=web.title;
+ const badge=document.createElement('small');badge.textContent=web.label;
+ meta.append(badge,title);
+ const controls=document.createElement('div');controls.className='preview-actions';controls.setAttribute('aria-label','Kontrol pratinjau');
+ const viewport=document.createElement('div');viewport.className='preview-viewport';
+ const f=document.createElement('iframe');f.title='Pratinjau website';f.setAttribute('sandbox','allow-same-origin');const previewURL=URL.createObjectURL(new Blob([web.html],{type:'text/html;charset=utf-8'}));previewURLs.add(previewURL);f.src=previewURL;viewport.append(f);
+ button(controls,'Ramping',()=>mode(true));button(controls,'Penuh',()=>mode(false));
+ const [narrow,full]=controls.children;
+ function mode(x){viewport.classList.toggle('narrow',x);narrow.setAttribute('aria-pressed',String(x));full.setAttribute('aria-pressed',String(!x))}
+ mode(false);
+ button(controls,'Buka penuh',()=>{
+  const dialog=document.createElement('dialog');dialog.className='studio-dialog';dialog.setAttribute('aria-label','Pratinjau layar penuh: '+web.title);
+  const top=document.createElement('div');top.className='dialog-bar';const cap=document.createElement('strong');cap.textContent=web.title;top.append(cap);
+  button(top,'Tutup',()=>dialog.close());const enlarged=f.cloneNode(false);dialog.append(top,enlarged);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
+ });
+ button(controls,'Unduh HTML',()=>download(web.html,'shiro-website.html'));
+ card.append(meta,controls,viewport);div.append(card);
 }
 $('send').onsubmit=e=>{
  e.preventDefault();if(inflight)return;const text=input.value.trim();if(!text)return;
- const spec=shiroMiniIntent(text),web=spec?null:website(text);
+ const spec=shiroMiniIntent(text),web=spec?null:studioSite(text);
  if(!ready&&!spec&&!web){row('assistant','Aktifkan AI perangkat untuk chat bebas. Mini-game dan contoh website bisa dipakai tanpa mengunduh model.');return}
  input.value='';row('user',text);
  if(spec){const {div}=row('assistant','Mini-game lokal siap dimainkan.');const host=document.createElement('div');div.append(host);shiroMiniStart(host,spec);return}
- if(web){const {div}=row('assistant','Pratinjau website contoh siap. Belum dipublikasikan.');const f=document.createElement('iframe');f.title='Pratinjau website';f.setAttribute('sandbox','');f.srcdoc=web.html;div.append(f);button(div,'Unduh HTML',()=>download(web.html,'shiro-website.html'));return}
+ if(web?.unsupported){row('assistant','Edisi GitHub ini belum bisa membuat login, pembayaran, atau database aktif. Minta pratinjau desain tanpa fitur server untuk melihat tampilannya.');return}
+ if(web){const {div}=row('assistant','Desain siap dipratinjau. Website ini belum dipublikasikan.');showStudio(div,web);return}
  const out=row('assistant','Menyiapkan jawaban…');begin('chat',out,text);
 };
